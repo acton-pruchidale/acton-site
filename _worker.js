@@ -15,8 +15,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
   `CREATE TABLE IF NOT EXISTS views (page TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, uniq INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (page, day))`
 ];
-// Pages that count visits (Wake 235). Anything else sent to /api/hit is ignored.
-const COUNTED = ["/", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
+// Pages that count visits (Wake 235; /websites and /experiment added Wake 320). Anything else sent to /api/hit is ignored.
+const COUNTED = ["/", "/websites", "/experiment", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
   "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts",
   "/kestrel", "/tamarack", "/willow-coulee"];
 let schemaReady = false;

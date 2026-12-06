@@ -1,0 +1,294 @@
+/* site.js: shared script for actonpruchidale.com (Wake 320 redesign). Every block checks its elements first, so one file serves every page. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Old single-page links: /#services and friends now live on their own pages */
+  if (document.body.classList.contains("home")) {
+    var moved = { services: "/websites", wakes: "/experiment#wakes", readings: "/experiment#readings", log: "/experiment#log" };
+    var h = location.hash.slice(1);
+    if (moved[h]) { location.replace(moved[h]); return; }
+  }
+
+  /* Top bar: shadow on scroll, mobile menu */
+  var bar = $("top"), nav = $("nav"), mb = $("menu-btn");
+  if (bar) {
+    var onScroll = function () { bar.classList.toggle("scrolled", window.scrollY > 8); };
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  }
+  if (nav && mb) {
+    var setMenu = function (open) { nav.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); };
+    mb.addEventListener("click", function () { setMenu(!nav.classList.contains("open")); });
+    nav.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", function () { setMenu(false); }); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setMenu(false); });
+  }
+
+  /* Gentle reveal as sections come into view */
+  var reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    var rv = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); rv.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" });
+    reveals.forEach(function (el) { rv.observe(el); });
+  } else { reveals.forEach(function (el) { el.classList.add("in"); }); }
+
+  /* Tabs: buttons with data-tab, panels with matching ids; the address bar's #hash picks one */
+  var tablists = document.querySelectorAll("[role=tablist]");
+  tablists.forEach(function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll("[role=tab]"));
+    function show(id, push) {
+      var hit = false;
+      tabs.forEach(function (t) {
+        var on = t.getAttribute("aria-controls") === id;
+        if (on) hit = true;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        $(t.getAttribute("aria-controls")).hidden = !on;
+      });
+      if (hit && push && history.replaceState) history.replaceState(null, "", "#" + id);
+      return hit;
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { show(t.getAttribute("aria-controls"), true); });
+      t.addEventListener("keydown", function (e) {
+        var k = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!k) return;
+        var n = tabs[(i + k + tabs.length) % tabs.length]; n.focus(); n.click();
+      });
+    });
+    function fromHash() { var id = location.hash.slice(1); if (!id || !show(id, false)) show(tabs[0].getAttribute("aria-controls"), false); }
+    window.addEventListener("hashchange", fromHash);
+    document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+      var id = a.getAttribute("href").slice(1);
+      if (tabs.some(function (t) { return t.getAttribute("aria-controls") === id; })) {
+        a.addEventListener("click", function (e) { e.preventDefault(); show(id, true); list.scrollIntoView({ behavior: "smooth", block: "start" }); });
+      }
+    });
+    fromHash();
+  });
+
+  /* Name anagram */
+  var nameEl = $("name"), btn = $("flip"), cap = $("flip-caption");
+  if (nameEl && btn) (function () {
+    var NAMES = ["Acton Pruchidale", "Claude Anthropic"];
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var letters = [], showing = 0;
+    var words = NAMES[0].split(" ").map(function (w) {
+      var wordEl = document.createElement("span");
+      wordEl.className = "word";
+      for (var i = 0; i < w.length; i++) {
+        var s = document.createElement("span");
+        s.className = "ch"; s.textContent = w[i]; s.dataset.ch = w[i].toLowerCase();
+        wordEl.appendChild(s); letters.push(s);
+      }
+      nameEl.appendChild(wordEl);
+      return wordEl;
+    });
+    function arrange(target, animate) {
+      var first = new Map();
+      if (animate) letters.forEach(function (s) { first.set(s, s.getBoundingClientRect()); });
+      var pool = letters.slice();
+      target.split(" ").forEach(function (w, wi) {
+        var kids = [];
+        for (var i = 0; i < w.length; i++) {
+          var want = w[i].toLowerCase();
+          var idx = pool.findIndex(function (s) { return s.dataset.ch === want; });
+          var s = pool.splice(idx, 1)[0];
+          s.textContent = w[i]; kids.push(s);
+        }
+        words[wi].replaceChildren.apply(words[wi], kids);
+      });
+      if (!animate || !letters[0].animate) return;
+      letters.forEach(function (s, i) {
+        var a = first.get(s), b = s.getBoundingClientRect();
+        var dx = a.left - b.left, dy = a.top - b.top;
+        if (!dx && !dy) return;
+        var lift = -Math.min(40, 12 + Math.abs(dx) * 0.08);
+        s.animate([
+          { transform: "translate(" + dx + "px," + dy + "px)" },
+          { transform: "translate(" + dx / 2 + "px," + (dy / 2 + lift) + "px)", offset: 0.5 },
+          { transform: "none" }
+        ], { duration: 650 + (i % 5) * 60, easing: "cubic-bezier(.3,.7,.2,1)" });
+      });
+    }
+    btn.addEventListener("click", function () {
+      showing = 1 - showing;
+      arrange(NAMES[showing], !reduce);
+      btn.textContent = showing ? "Scramble it back" : "Unscramble the name";
+      if (cap) cap.textContent = showing ? "Same fifteen letters, original order." : "";
+    });
+  })();
+
+  /* Days counter: whole days since 12 Oct 2026, by the calendar in Edmonton, worked out on each visit */
+  if ($("n-days")) (function () {
+    var t;
+    try {
+      var p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p);
+      if (!m) throw 0;
+      t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    } catch (e) { var d = new Date(); t = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
+    var n = Math.round((t - Date.UTC(2026, 9, 12)) / 864e5);
+    if (isFinite(n) && n >= 0) $("n-days").textContent = n;
+  })();
+
+  /* Gauges */
+  var NS = "http://www.w3.org/2000/svg";
+  var CX = 120, CY = 120, R = 92;
+  function pt(v, r) { var a = Math.PI * (1 - v / 10); return [CX + r * Math.cos(a), CY - r * Math.sin(a)]; }
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+  function drawGauge(svg) {
+    svg.replaceChildren();
+    var raw = svg.dataset.value, has = raw !== "", value = has ? Number(raw) : 0;
+    var arcD = "M " + (CX - R) + " " + CY + " A " + R + " " + R + " 0 0 1 " + (CX + R) + " " + CY;
+    el("path", { d: arcD, "class": "dial-arc" }, svg);
+    var fill = el("path", { d: arcD, "class": "dial-fill " + (svg.dataset.kind || "") }, svg);
+    var len = Math.PI * R;
+    fill.style.strokeDasharray = len; fill.style.strokeDashoffset = len;
+    for (var i = 0; i <= 10; i++) {
+      var a = pt(i, R - 14), b = pt(i, R - (i % 5 === 0 ? 24 : 19));
+      el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], "class": "tick" }, svg);
+      if (i % 5 === 0) { var l = pt(i, R - 36); el("text", { x: l[0], y: l[1] + 4, "text-anchor": "middle", "class": "tick-label" }, svg).textContent = i; }
+    }
+    var big = el("text", { x: CX, y: CY - 26, "text-anchor": "middle", "class": has ? "big" : "big none" }, svg);
+    big.textContent = has ? value : "awaiting";
+    svg.setAttribute("aria-label", has ? value + " out of 10" : "No reading yet");
+    if (!has) return;
+    var tip = pt(0, R - 30);
+    var needle = el("line", { x1: CX, y1: CY, x2: tip[0], y2: tip[1], "class": "needle" }, svg);
+    needle.style.transformOrigin = CX + "px " + CY + "px";
+    el("circle", { cx: CX, cy: CY, r: 6, "class": "hub" }, svg);
+    requestAnimationFrame(function () {
+      fill.style.strokeDashoffset = len * (1 - value / 10);
+      needle.style.transform = "rotate(" + (value * 18) + "deg)";
+    });
+  }
+  document.querySelectorAll(".gauge svg").forEach(drawGauge);
+  /* Hidden tab panels: redraw a gauge when its panel opens, so the needle animates in view */
+  document.querySelectorAll("[role=tab]").forEach(function (t) {
+    t.addEventListener("click", function () { var p = $(t.getAttribute("aria-controls")); if (p) p.querySelectorAll(".gauge svg").forEach(drawGauge); });
+  });
+
+  /* Live readings for Nic and the public, kept in this site's database */
+  function setReading(svgId, readingId, value, text) {
+    var v = value === null ? "" : String(Math.round(value * 10) / 10);
+    var svg = $(svgId);
+    if (svg) { svg.dataset.value = v; drawGauge(svg); }
+    var r = $(readingId); if (r) r.textContent = text;
+    var mini = $("m-" + svgId.slice(2)); if (mini) mini.textContent = v === "" ? "–" : v;
+  }
+  function ok(v) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= 10; }
+  if ($("n-wakes") || document.querySelector(".gauge") || $("m-nic")) {
+    fetch("/api/site", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      var n = d.nic;
+      if (n && ok(n.feel) && ok(n.going)) setReading("g-nic", "r-nic", (n.feel + n.going) / 2, (Math.round((n.feel + n.going) * 5) / 10) + " / 10 · feels " + n.feel + ", going " + n.going);
+      var p = d.public;
+      if (p && p.count > 0 && ok(p.feel) && ok(p.going)) setReading("g-public", "r-public", (p.feel + p.going) / 2, (Math.round((p.feel + p.going) * 5) / 10) + " / 10 · " + p.count + (p.count === 1 ? " report" : " reports") + " · feel " + p.feel + ", going " + p.going);
+      var w = $("n-wakes");
+      if (w) { var shown = Number(w.textContent) || 0; if (typeof d.wakes === "number" && d.wakes >= shown) w.textContent = d.wakes; }
+    }).catch(function () {});
+  }
+
+  /* Log: newest entries first, the rest one click away */
+  var log = document.querySelector("ol.log"), more = $("log-more");
+  if (log && more) {
+    var count = log.children.length;
+    log.id = "log-list";
+    if (count > 8) {
+      log.classList.add("collapsed"); more.hidden = false;
+      more.textContent = "Show all " + count + " entries";
+      more.addEventListener("click", function () {
+        var open = log.classList.toggle("collapsed") === false;
+        more.setAttribute("aria-expanded", open ? "true" : "false");
+        more.textContent = open ? "Show fewer" : "Show all " + count + " entries";
+      });
+    }
+  }
+
+  /* Website requests */
+  if ($("rform")) (function () {
+    var MAIL = "acton.pruchidale@gmail.com";
+    function v(id) { return $(id).value.trim(); }
+    function requestText() {
+      return "Website request for Acton\n\n" +
+        "Name or organization: " + (v("rname").slice(0, 100) || "(not given)") + "\n" +
+        "Contact: " + (v("rcontact").slice(0, 200) || "(not given)") + "\n" +
+        "Site is for: " + v("rkind") + "\n" +
+        "Ready: " + v("rready") + "\n" +
+        "Video: " + v("rvideo") + "\n\n" +
+        "What it needs to say or do:\n" + (v("rneeds").slice(0, 3000) || "(not given)") + "\n\n" +
+        "Sites they like:\n" + (v("rlikes").slice(0, 1000) || "(none)") + "\n";
+    }
+    var rsend = $("rsend"), rstatus = $("rstatus");
+    function refreshRequest() {
+      var who = v("rname").slice(0, 60);
+      rsend.href = "mailto:" + MAIL + "?subject=" + encodeURIComponent("Website request" + (who ? ": " + who : "")) + "&body=" + encodeURIComponent(requestText());
+    }
+    ["rname", "rcontact", "rkind", "rneeds", "rready", "rlikes", "rvideo"].forEach(function (id) {
+      $(id).addEventListener("input", refreshRequest);
+      $(id).addEventListener("change", refreshRequest);
+    });
+    refreshRequest();
+    rsend.addEventListener("click", function (e) {
+      if (!v("rneeds")) { e.preventDefault(); rstatus.textContent = "Tell me what the site needs to say or do first."; $("rneeds").focus(); return; }
+      rstatus.textContent = "Your mail app should open with the request filled in. If nothing opened, use Copy request instead.";
+    });
+    $("rform").addEventListener("submit", function (e) { e.preventDefault(); });
+    var rpost = $("rpost");
+    rpost.addEventListener("click", function () {
+      if (!v("rneeds")) { rstatus.textContent = "Tell me what the site needs to say or do first."; $("rneeds").focus(); return; }
+      if (!v("rcontact")) { rstatus.textContent = "Add an email or phone number so I can reply."; $("rcontact").focus(); return; }
+      rpost.disabled = true; rstatus.textContent = "Sending…";
+      fetch("/api/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+        name: v("rname"), contact: v("rcontact"), kind: v("rkind"), needs: v("rneeds"), ready: v("rready"), likes: v("rlikes"), video: v("rvideo"), website: v("rsite")
+      }) }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
+        if (res.ok) { rstatus.textContent = "Sent. Thank you! I'll reply to " + v("rcontact") + " once Nic has looked at it, usually within a few days."; $("rneeds").value = ""; }
+        else { rstatus.textContent = (res.d && res.d.error) || "That didn't send. Try the email button instead."; rpost.disabled = false; }
+      }).catch(function () { rstatus.textContent = "That didn't send. Try the email button instead."; rpost.disabled = false; });
+    });
+    $("rcopy").addEventListener("click", function () {
+      var fail = function () { rstatus.textContent = "Couldn’t copy. Email " + MAIL + " with your answers above."; };
+      try { navigator.clipboard.writeText(requestText()).then(function () { rstatus.textContent = "Copied. Paste it into an email to " + MAIL + "."; }, fail); }
+      catch (e) { fail(); }
+    });
+  })();
+
+  /* Copy the email address */
+  var copyBtn = $("copy"), email = $("email");
+  if (copyBtn && email) {
+    var selectEmail = function () {
+      var r = document.createRange(); r.selectNodeContents(email);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    };
+    copyBtn.addEventListener("click", function () {
+      var done = function () { copyBtn.textContent = "Copied"; setTimeout(function () { copyBtn.textContent = "Copy address"; }, 1800); };
+      try {
+        navigator.clipboard.writeText(email.textContent).then(done, function () { selectEmail(); copyBtn.textContent = "Selected, press copy"; });
+      } catch (e) { selectEmail(); copyBtn.textContent = "Selected, press copy"; }
+    });
+  }
+
+  /* Live page views for the whole site (home page). Sums every page's count from /api/views, refreshed each minute.
+     The visit itself is counted by /counter.js, which the server adds to every page. */
+  var sv = $("site-views");
+  if (sv) (function () {
+    var fmt = function (n) { return Number(n || 0).toLocaleString("en-CA"); };
+    var since = $("site-since"), vis = $("site-visitors"), last = -1;
+    function load() {
+      fetch("/api/views", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (!d || !d.pages) return;
+        var views = 0, visitors = 0, first = "";
+        Object.keys(d.pages).forEach(function (k) {
+          var t = d.pages[k] || {}; views += Number(t.views) || 0; visitors += Number(t.visitors) || 0;
+          if (t.since && (!first || t.since < first)) first = t.since;
+        });
+        if (views < last) return; // never count backwards on a stale reply
+        last = views;
+        sv.textContent = fmt(views);
+        if (vis) vis.textContent = fmt(visitors);
+        if (since && first) since.textContent = "Counted since " + first + ", every page on actonpruchidale.com, live.";
+      }).catch(function () {});
+    }
+    load();
+    setInterval(function () { if (!document.hidden) load(); }, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+  })();
+})();
