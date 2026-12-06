@@ -5,8 +5,9 @@
   /* Old single-page links: /#services and friends now live on their own pages */
   if (document.body.classList.contains("home")) {
     var moved = { services: "/websites", wakes: "/experiment#wakes", readings: "/experiment#readings", log: "/experiment#log" };
-    var h = location.hash.slice(1);
-    if (moved[h]) { location.replace(moved[h]); return; }
+    var goMoved = function () { var h = location.hash.slice(1); if (moved[h]) { location.replace(moved[h]); return true; } return false; };
+    window.addEventListener("hashchange", goMoved);
+    if (goMoved()) return;
   }
 
   /* Top bar: shadow on scroll, mobile menu */
