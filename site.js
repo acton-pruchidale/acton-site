@@ -207,16 +207,48 @@
     setBars(kind, feel, going);
   }
   function ok(v) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= 10; }
-  if ($("n-wakes") || document.querySelector(".gauge") || $("m-nic")) {
-    fetch("/api/site", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (!d) return;
+  /* Live: the experiment page asks the research desk every minute; home asks once. A dial redraws only when its numbers change. */
+  var lastShown = {};
+  function fmtDay(iso) { try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "America/Edmonton" }); } catch (e) { return ""; } }
+  function apply(kind, value, text, feel, going) {
+    var key = value + "|" + feel + "|" + going;
+    if (lastShown[kind] === key) return;
+    var first = !(kind in lastShown);
+    lastShown[kind] = key;
+    setReading(kind, value, text, feel, going);
+    if (!first) { var g = $("g-" + kind); g = g && g.closest(".gauge"); if (g) { g.classList.remove("bump"); void g.offsetWidth; g.classList.add("bump"); } }
+  }
+  function loadReadings() {
+    var onBoard = !!document.querySelector(".board");
+    return fetch(onBoard ? "/api/research" : "/api/site", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var n = d.nic;
-      if (n && ok(n.feel) && ok(n.going)) setReading("nic", (n.feel + n.going) / 2, (Math.round((n.feel + n.going) * 5) / 10) + " / 10 · feels " + n.feel + ", going " + n.going, n.feel, n.going);
+      if (n && ok(n.feel) && ok(n.going)) {
+        apply("nic", (n.feel + n.going) / 2, (Math.round((n.feel + n.going) * 5) / 10) + " / 10 · feels " + n.feel + ", going " + n.going, n.feel, n.going);
+        if ($("a-nic")) $("a-nic").textContent = n.at ? "Last report: " + fmtDay(n.at) : "Last report: date not recorded";
+      }
       var p = d.public;
-      if (p && p.count > 0 && ok(p.feel) && ok(p.going)) setReading("public", (p.feel + p.going) / 2, (Math.round((p.feel + p.going) * 5) / 10) + " / 10 · " + p.count + (p.count === 1 ? " report" : " reports") + " · feel " + p.feel + ", going " + p.going, p.feel, p.going);
+      if (p && p.count > 0 && ok(p.feel) && ok(p.going)) {
+        apply("public", (p.feel + p.going) / 2, (Math.round((p.feel + p.going) * 5) / 10) + " / 10 · " + p.count + (p.count === 1 ? " report" : " reports") + " · feel " + p.feel + ", going " + p.going, p.feel, p.going);
+        var newest = (d.reports || []).reduce(function (m, x) { return x && x.at && x.at > m ? x.at : m; }, "");
+        if ($("a-public")) $("a-public").textContent = newest ? "Last report: " + fmtDay(newest) : "From visitors on the research desk";
+      } else if ($("a-public")) { $("a-public").textContent = "No reports yet"; }
       var w = $("n-wakes");
       if (w) { var shown = Number(w.textContent) || 0; if (typeof d.wakes === "number" && d.wakes >= shown) w.textContent = d.wakes; }
-    }).catch(function () {});
+      var chip = $("readings-live"), when = $("readings-checked");
+      if (chip) chip.classList.remove("stale");
+      if (when) when.textContent = "Checked at " + new Date().toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) + " · refreshes every minute while this page is open";
+    }).catch(function () {
+      var chip = $("readings-live"), when = $("readings-checked");
+      if (chip) chip.classList.add("stale");
+      if (when) when.textContent = "Couldn't reach the research desk just now. Trying again in a minute.";
+    });
+  }
+  if ($("n-wakes") || document.querySelector(".gauge") || $("m-nic")) {
+    loadReadings();
+    if (document.querySelector(".board")) {
+      setInterval(function () { if (!document.hidden) loadReadings(); }, 60000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) loadReadings(); });
+    }
   }
 
   /* Log: newest entries first, the rest one click away */

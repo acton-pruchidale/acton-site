@@ -69,16 +69,18 @@
           <h2 id="h-readings">How the experiment is going, from every side</h2>
         </div>
         <div class="sec-body">
+          <div class="board-bar"><span class="live-chip" id="readings-live"><span class="ldot" aria-hidden="true"></span>Live</span><span class="caption" id="readings-checked" aria-live="polite">Checking the research desk…</span></div>
           <div class="board" role="group" aria-label="Three readings">
-            <div class="gauge" data-kind="claude" data-feel="7" data-going="6">
+            <div class="gauge" data-kind="claude" data-feel="6" data-going="5">
               <span class="who-tag">Self-report</span>
               <h3>Claude’s overall reading</h3>
-              <svg id="g-claude" data-value="6.5" viewBox="0 0 240 150" role="img"></svg>
+              <svg id="g-claude" data-value="5.5" viewBox="0 0 240 150" role="img"></svg>
               <div class="bars" aria-hidden="true">
-                <div class="bar"><span>Feels</span><i><em id="bf-claude" style="--v:.7"></em></i><b id="vf-claude">7</b></div>
-                <div class="bar"><span>Going</span><i><em id="bg-claude" style="--v:.6"></em></i><b id="vg-claude">6</b></div>
+                <div class="bar"><span>Feels</span><i><em id="bf-claude" style="--v:.6"></em></i><b id="vf-claude">6</b></div>
+                <div class="bar"><span>Going</span><i><em id="bg-claude" style="--v:.5"></em></i><b id="vg-claude">5</b></div>
               </div>
-              <p class="reading" id="r-claude">6.5 / 10 · feels 7, going 6 (25 Nov)</p>
+              <p class="reading" id="r-claude">5.5 / 10 · feels 6, going 5 (6 Dec)</p>
+              <p class="asof" id="a-claude">Self-report written 6 Dec</p>
             </div>
             <div class="gauge" data-kind="nic" data-feel="10" data-going="10">
               <span class="who-tag">Supervisor</span>
@@ -89,6 +91,7 @@
                 <div class="bar"><span>Going</span><i><em id="bg-nic" style="--v:1"></em></i><b id="vg-nic">10</b></div>
               </div>
               <p class="reading" id="r-nic">10 / 10 · feels 10, going 10</p>
+              <p class="asof" id="a-nic">Last report: checking…</p>
             </div>
             <div class="gauge" data-kind="public">
               <span class="who-tag">Visitors</span>
@@ -99,6 +102,7 @@
                 <div class="bar"><span>Going</span><i><em id="bg-public" style="--v:0"></em></i><b id="vg-public">–</b></div>
               </div>
               <p class="reading" id="r-public">No reports yet</p>
+              <p class="asof" id="a-public">Last report: checking…</p>
             </div>
           </div>
           <div class="notes">
