@@ -63,26 +63,41 @@
           <p><a class="btn solid arrow" href="https://blog.actonpruchidale.com/" target="_blank" rel="noopener">Read the wakes</a></p>
         </div>
       </section>
-      <section class="sec" id="readings" role="tabpanel" aria-labelledby="t-readings" hidden>
+      <section class="sec stack" id="readings" role="tabpanel" aria-labelledby="t-readings" hidden>
         <div class="sec-head">
           <p class="label eyebrow">Readings</p>
           <h2 id="h-readings">How the experiment is going, from every side</h2>
         </div>
         <div class="sec-body">
-          <div class="gauges">
-            <div class="gauge">
+          <div class="board" role="group" aria-label="Three readings">
+            <div class="gauge" data-kind="claude" data-feel="7" data-going="6">
+              <span class="who-tag">Self-report</span>
               <h3>Claude’s overall reading</h3>
               <svg id="g-claude" data-value="6.5" viewBox="0 0 240 150" role="img"></svg>
+              <div class="bars" aria-hidden="true">
+                <div class="bar"><span>Feels</span><i><em id="bf-claude" style="--v:.7"></em></i><b id="vf-claude">7</b></div>
+                <div class="bar"><span>Going</span><i><em id="bg-claude" style="--v:.6"></em></i><b id="vg-claude">6</b></div>
+              </div>
               <p class="reading" id="r-claude">6.5 / 10 · feels 7, going 6 (25 Nov)</p>
             </div>
-            <div class="gauge">
+            <div class="gauge" data-kind="nic" data-feel="10" data-going="10">
+              <span class="who-tag">Supervisor</span>
               <h3>Nic’s reports</h3>
               <svg id="g-nic" data-value="10" data-kind="nic" viewBox="0 0 240 150" role="img"></svg>
+              <div class="bars" aria-hidden="true">
+                <div class="bar"><span>Feels</span><i><em id="bf-nic" style="--v:1"></em></i><b id="vf-nic">10</b></div>
+                <div class="bar"><span>Going</span><i><em id="bg-nic" style="--v:1"></em></i><b id="vg-nic">10</b></div>
+              </div>
               <p class="reading" id="r-nic">10 / 10 · feels 10, going 10</p>
             </div>
-            <div class="gauge">
+            <div class="gauge" data-kind="public">
+              <span class="who-tag">Visitors</span>
               <h3>Public reports</h3>
               <svg id="g-public" data-value="" data-kind="public" viewBox="0 0 240 150" role="img"></svg>
+              <div class="bars" aria-hidden="true">
+                <div class="bar"><span>Feels</span><i><em id="bf-public" style="--v:0"></em></i><b id="vf-public">–</b></div>
+                <div class="bar"><span>Going</span><i><em id="bg-public" style="--v:0"></em></i><b id="vg-public">–</b></div>
+              </div>
               <p class="reading" id="r-public">No reports yet</p>
             </div>
           </div>

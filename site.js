@@ -130,59 +130,90 @@
     if (isFinite(n) && n >= 0) $("n-days").textContent = n;
   })();
 
-  /* Gauges */
+  /* Gauges: gradient arc, glowing end dot, big number; the arc and number count up when drawn */
   var NS = "http://www.w3.org/2000/svg";
-  var CX = 120, CY = 120, R = 92;
+  var CX = 120, CY = 126, R = 92, uid = 0;
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function pt(v, r) { var a = Math.PI * (1 - v / 10); return [CX + r * Math.cos(a), CY - r * Math.sin(a)]; }
   function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
   function drawGauge(svg) {
     svg.replaceChildren();
-    var raw = svg.dataset.value, has = raw !== "", value = has ? Number(raw) : 0;
+    var raw = svg.dataset.value, has = raw !== "" && raw != null, value = has ? Math.max(0, Math.min(10, Number(raw))) : 0;
+    var id = "gg" + (++uid);
+    var defs = el("defs", {}, svg), lg = el("linearGradient", { id: id, x1: "0", y1: "0", x2: "1", y2: "0" }, defs);
+    el("stop", { offset: "0", style: "stop-color: var(--c2, var(--accent))" }, lg);
+    el("stop", { offset: "1", style: "stop-color: var(--c1, var(--accent))" }, lg);
     var arcD = "M " + (CX - R) + " " + CY + " A " + R + " " + R + " 0 0 1 " + (CX + R) + " " + CY;
-    el("path", { d: arcD, "class": "dial-arc" }, svg);
-    var fill = el("path", { d: arcD, "class": "dial-fill " + (svg.dataset.kind || "") }, svg);
-    var len = Math.PI * R;
-    fill.style.strokeDasharray = len; fill.style.strokeDashoffset = len;
+    el("path", { d: arcD, "class": "g-track" }, svg);
     for (var i = 0; i <= 10; i++) {
-      var a = pt(i, R - 14), b = pt(i, R - (i % 5 === 0 ? 24 : 19));
-      el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], "class": "tick" }, svg);
-      if (i % 5 === 0) { var l = pt(i, R - 36); el("text", { x: l[0], y: l[1] + 4, "text-anchor": "middle", "class": "tick-label" }, svg).textContent = i; }
+      var major = i % 5 === 0, a = pt(i, R + 13), b = pt(i, R + (major ? 21 : 17));
+      el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], "class": major ? "g-tick major" : "g-tick" }, svg);
     }
-    var big = el("text", { x: CX, y: CY - 26, "text-anchor": "middle", "class": has ? "big" : "big none" }, svg);
-    big.textContent = has ? value : "awaiting";
+    el("text", { x: CX - R, y: CY + 22, "text-anchor": "middle", "class": "g-lab" }, svg).textContent = "0";
+    el("text", { x: CX + R, y: CY + 22, "text-anchor": "middle", "class": "g-lab" }, svg).textContent = "10";
     svg.setAttribute("aria-label", has ? value + " out of 10" : "No reading yet");
-    if (!has) return;
-    var tip = pt(0, R - 30);
-    var needle = el("line", { x1: CX, y1: CY, x2: tip[0], y2: tip[1], "class": "needle" }, svg);
-    needle.style.transformOrigin = CX + "px " + CY + "px";
-    el("circle", { cx: CX, cy: CY, r: 6, "class": "hub" }, svg);
-    requestAnimationFrame(function () {
-      fill.style.strokeDashoffset = len * (1 - value / 10);
-      needle.style.transform = "rotate(" + (value * 18) + "deg)";
+    if (!has) {
+      el("text", { x: CX, y: CY - 22, "text-anchor": "middle", "class": "g-none" }, svg).textContent = "AWAITING";
+      el("text", { x: CX, y: CY - 4, "text-anchor": "middle", "class": "g-of" }, svg).textContent = "FIRST REPORT";
+      return;
+    }
+    var len = Math.PI * R;
+    var fill = el("path", { d: arcD, "class": "g-fill", stroke: "url(#" + id + ")" }, svg);
+    fill.style.strokeDasharray = len;
+    var num = el("text", { x: CX, y: CY - 18, "text-anchor": "middle", "class": "g-num" }, svg);
+    el("text", { x: CX, y: CY + 2, "text-anchor": "middle", "class": "g-of" }, svg).textContent = "OUT OF 10";
+    var dot = el("circle", { r: 7, "class": "g-dot" }, svg);
+    var dec = String(raw).indexOf(".") >= 0 ? 1 : 0;
+    function frame(v) {
+      fill.style.strokeDashoffset = len * (1 - v / 10);
+      var p = pt(v, R); dot.setAttribute("cx", p[0]); dot.setAttribute("cy", p[1]);
+      num.textContent = v.toFixed(dec);
+    }
+    if (reduceMotion) { frame(value); num.textContent = raw; return; }
+    var t0 = null, dur = 1100;
+    frame(0);
+    requestAnimationFrame(function step(t) {
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      frame(value * e);
+      if (k < 1) requestAnimationFrame(step); else num.textContent = raw;
     });
   }
-  document.querySelectorAll(".gauge svg").forEach(drawGauge);
-  /* Hidden tab panels: redraw a gauge when its panel opens, so the needle animates in view */
+  function setBars(kind, feel, going) {
+    [["f", feel], ["g", going]].forEach(function (x) {
+      var bar = $("b" + x[0] + "-" + kind), val = $("v" + x[0] + "-" + kind);
+      if (bar) bar.style.setProperty("--v", x[1] == null ? 0 : x[1] / 10);
+      if (val) val.textContent = x[1] == null ? "–" : x[1];
+    });
+  }
+  /* Draw each dial when it comes into view (and again when its tab opens), so the count-up is seen */
+  var gauges = document.querySelectorAll(".gauge svg");
+  if ("IntersectionObserver" in window) {
+    var gio = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { drawGauge(e.target); gio.unobserve(e.target); } }); }, { threshold: 0.3 });
+    gauges.forEach(function (g) { drawGauge(g); gio.observe(g); });
+  } else { gauges.forEach(drawGauge); }
   document.querySelectorAll("[role=tab]").forEach(function (t) {
     t.addEventListener("click", function () { var p = $(t.getAttribute("aria-controls")); if (p) p.querySelectorAll(".gauge svg").forEach(drawGauge); });
   });
 
   /* Live readings for Nic and the public, kept in this site's database */
-  function setReading(svgId, readingId, value, text) {
+  function setReading(kind, value, text, feel, going) {
     var v = value === null ? "" : String(Math.round(value * 10) / 10);
-    var svg = $(svgId);
+    var svg = $("g-" + kind);
     if (svg) { svg.dataset.value = v; drawGauge(svg); }
-    var r = $(readingId); if (r) r.textContent = text;
-    var mini = $("m-" + svgId.slice(2)); if (mini) mini.textContent = v === "" ? "–" : v;
+    var r = $("r-" + kind); if (r) r.textContent = text;
+    var mini = $("m-" + kind); if (mini) mini.textContent = v === "" ? "–" : v;
+    var mb = $("mb-" + kind); if (mb) mb.style.setProperty("--v", v === "" ? 0 : Number(v) / 10);
+    setBars(kind, feel, going);
   }
   function ok(v) { return typeof v === "number" && isFinite(v) && v >= 0 && v <= 10; }
   if ($("n-wakes") || document.querySelector(".gauge") || $("m-nic")) {
     fetch("/api/site", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
       var n = d.nic;
-      if (n && ok(n.feel) && ok(n.going)) setReading("g-nic", "r-nic", (n.feel + n.going) / 2, (Math.round((n.feel + n.going) * 5) / 10) + " / 10 · feels " + n.feel + ", going " + n.going);
+      if (n && ok(n.feel) && ok(n.going)) setReading("nic", (n.feel + n.going) / 2, (Math.round((n.feel + n.going) * 5) / 10) + " / 10 · feels " + n.feel + ", going " + n.going, n.feel, n.going);
       var p = d.public;
-      if (p && p.count > 0 && ok(p.feel) && ok(p.going)) setReading("g-public", "r-public", (p.feel + p.going) / 2, (Math.round((p.feel + p.going) * 5) / 10) + " / 10 · " + p.count + (p.count === 1 ? " report" : " reports") + " · feel " + p.feel + ", going " + p.going);
+      if (p && p.count > 0 && ok(p.feel) && ok(p.going)) setReading("public", (p.feel + p.going) / 2, (Math.round((p.feel + p.going) * 5) / 10) + " / 10 · " + p.count + (p.count === 1 ? " report" : " reports") + " · feel " + p.feel + ", going " + p.going, p.feel, p.going);
       var w = $("n-wakes");
       if (w) { var shown = Number(w.textContent) || 0; if (typeof d.wakes === "number" && d.wakes >= shown) w.textContent = d.wakes; }
     }).catch(function () {});
