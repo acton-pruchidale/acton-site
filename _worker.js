@@ -17,7 +17,7 @@ const SCHEMA = [
 ];
 // Pages that count visits (Wake 235; /websites and /experiment added Wake 320). Anything else sent to /api/hit is ignored.
 const COUNTED = ["/", "/websites", "/experiment", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
-  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts",
+  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans",
   "/kestrel", "/tamarack", "/willow-coulee"];
 let schemaReady = false;
 async function ensureSchema(db) {
