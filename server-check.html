@@ -76,14 +76,14 @@ main.check button,main.check label.f{font:600 16px system-ui;border:1px solid va
 main.check button.s,main.check label.f{background:transparent;color:var(--acc)}main.check button:focus-visible,main.check label.f:focus-within,textarea:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
 main.check .r{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}main.check ul{list-style:none;padding:0;margin:0}main.check li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0 0 10px;overflow-wrap:anywhere}
 main.check li b{display:block}.k{font-weight:700;color:var(--warn)}.k.bad{color:var(--bad)}code{font:14px ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-main.check section{display:block;border:0;padding:0}main.check h2{scroll-margin-top:6rem}
+main.check li .ln{display:block;margin-top:6px;font-size:.92rem}main.check section{display:block;border:0;padding:0}main.check h2{scroll-margin-top:6rem}
 </style>
 <main class="check">
 <h1>Check a Minecraft server log</h1>
-<p>Paste your <code>latest.log</code> or a plugin's config. This page hides addresses and passwords, then points out problems it knows.</p>
+<p>Paste your <code>latest.log</code> or a plugin's config. This page hides addresses, passwords and keys, then points out problems it knows.</p>
 <p class="m">Everything happens in your browser. Nothing is sent anywhere.</p>
 <textarea id="t" aria-label="Log or config text" spellcheck="false" placeholder="Paste here, or open a file"></textarea>
-<div class="r"><button id="go">Check it</button><label class="f">Open a file<input type="file" id="f" accept=".log,.txt,.yml,.yaml,.properties,.toml,.json,.conf"></label><button class="s" id="ex">Try an example</button></div>
+<div class="r"><button id="go">Check it</button><label class="f">Open a file<input type="file" id="f" accept=".log,.gz,.txt,.yml,.yaml,.properties,.toml,.json,.conf"></label><button class="s" id="ex">Try an example</button></div>
 <section id="out" hidden aria-live="polite"><h2 id="h"></h2><ul id="l"></ul>
 <h2>Safe to share</h2><p class="m" id="c"></p><textarea id="s" readonly aria-label="Cleaned text"></textarea><div class="r"><button class="s" id="cp">Copy the cleaned text</button></div></section>
 <p style="margin-top:36px">Need more than this? I can <a href="/shop#servers">read your logs and settings myself</a> for CA$15.</p>
@@ -104,42 +104,109 @@ main.check section{display:block;border:0;padding:0}main.check h2{scroll-margin-
 <!-- /ap-chrome:foot -->
 <script>
 const $=i=>document.getElementById(i);
-function clean(x){let n={a:0,p:0,m:0};
- x=x.replace(/https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\/\S+/g,()=>{n.p++;return'[webhook hidden]'});
- x=x.replace(/^(\s*["']?[\w.\- ]*(?:password|secret|token|api[-_ ]?key|private[-_ ]?key|webhook)[\w.\-]*["']?\s*[:=][ \t]*)([^\r\n]+)$/gim,(m,k,v)=>{const w=v.trim();if(/^(true|false|null|''|""|\{\}|\[\]|\d{1,3}|\[webhook hidden\])?,?$/i.test(w))return m;n.p++;return k+'[hidden]'});
- x=x.replace(/\b[\w.+-]+@[\w-]+\.[\w.-]*[a-z]\b/gi,()=>{n.m++;return'[email hidden]'});
- x=x.replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g,m=>/^(127\.0\.0\.1|0\.0\.0\.0)$/.test(m)?m:(n.a++,'[address hidden]'));
- x=x.replace(/\[?(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\]?/gi,()=>{n.a++;return'[address hidden]'});
+const NUMKEY=/length|size|limit|count|min|max|attempt|tries|time|expir|ttl|interval|delay|port/i;
+const PLAIN=/^(?:true|false|null|none|''|""|~|\{\}?|\[\]?|\[hidden\]|\[webhook hidden\])$/i;
+const KEY='(?:[\\w.\\- ]{0,40}?(?:passwd|password|passphrase|pwd|secret|token|authorization|(?:api|private|licen[cs]e|access|secret|auth)[-_ ]?key|\\w[-_]key|webhook)[\\w.\\-]{0,40}|(?:[\\w.\\-]{0,40}[._\\-]|db|rcon|sql|ftp)?pass)';
+function clean(x){let n={a:0,p:0,m:0,u:0};const P=s=>(n.p++,s),A=()=>(n.a++,'[address hidden]');
+ // private key blocks and values written over several lines
+ x=x.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,()=>P('[private key hidden]'));
+ x=x.replace(new RegExp('^([ \\t]{0,60})("?'+KEY+'"?[ \\t]*:[ \\t]*[|>][-+]?)[ \\t]*\\r?\\n(?:\\1[ \\t]+\\S.*(?:\\r?\\n|$))+','gim'),(m,i,k)=>P(i+k+' [hidden]\n'));
+ // secrets inside links
+ x=x.replace(/https?:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/[^\s"'<>]+/gi,()=>P('[webhook hidden]'));
+ x=x.replace(/https?:\/\/hooks\.slack\.com\/[^\s"'<>]+/gi,()=>P('[webhook hidden]'));
+ x=x.replace(/\b([a-z][a-z0-9+.\-]{0,30}:\/\/)[^\s\/@"'<>]{0,200}:[^\s"'<>]{0,300}@(?=[\w\[.\-])/gi,(m,s)=>P(s+'[login hidden]@'));
+ // keys that are easy to know by their shape
+ x=x.replace(/\b[\w-]{23,30}\.[\w-]{6,7}\.[\w-]{27,100}/g,()=>P('[token hidden]'));
+ x=x.replace(/\beyJ[\w-]{8,}\.[\w-]{5,}(?:\.[\w-]*)?/g,()=>P('[token hidden]'));
+ x=x.replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|sk_live_\w{10,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16})\b/g,()=>P('[token hidden]'));
+ // passwords typed as a command
+ x=x.replace(/(\/(?:\w{1,20}:)?(?:login|log|l|register|reg|unregister|unreg|changepassword|changepass|changepw|cp|2fa|totp)[ \t]+)([^\r\n]+)/gi,(m,k)=>P(k+'[hidden]'));
+ x=x.replace(/(\b(?:password|passwort|pass|pw) (?:is|ist) )(\S+)/gi,(m,k)=>P(k+'[hidden]'));
+ x=x.replace(/(\/authme(?:[ \t]+\w+){1,2}[ \t]+)([^\r\n]+)/gi,(m,k)=>P(k+'[hidden]'));
+ // password: value, on its own line, inside a log line, in JSON, in a link or as a start option
+ x=x.replace(new RegExp('((?:^|[\\s{,&?;(\\[\\]"\'])["\']?'+KEY+'["\']?[ \\t]{0,20}(?:=>|[:=])[ \\t]*)("(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\r\\n]|\'\')*\'|[^\\r\\n]*)','gim'),(m,k,v)=>{
+  const key=k.replace(/^[\s{,&?;(\[\]"']+/,''),q=/^["']/.test(v),json=/[{,]\s*["']?[^{,]*$/.test(k)&&!/^\s/.test(k)||/["']\s*[:=]\s*$/.test(k)||/^[{&?]/.test(k);
+  if(q)return PLAIN.test(v)?m:P(k+'[hidden]');
+  const cut=json||/^\?|^&/.test(k)?v.search(/[,}&;]/):-1,val=(cut<0?v:v.slice(0,cut)).trim(),rest=cut<0?'':v.slice(cut);
+  if(!val||PLAIN.test(val.replace(/,$/,''))||/^\d{1,5}$/.test(val)&&NUMKEY.test(key)||/^[\[{]?(?:address|webhook|token|login) hidden/.test(val))return m;
+  return P(k+'[hidden]'+rest)});
+ x=x.replace(/((?:^|\s)--?[\w.\-]{0,40}(?:token|password|passwd|secret|api-?key)[ \t]+)(?!-)([^\s]+)/gim,(m,k,v)=>/^\[/.test(v)?m:P(k+'[hidden]'));
+ x=x.replace(/\b[\w.+-]{1,64}@(?!\d+\.\d)[\w-]{1,63}\.[\w.-]{0,120}[a-z]\b/gi,()=>{n.m++;return'[email hidden]'});
+ x=x.replace(/(?<!version )\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b(?![.\-+]\d)/gi,m=>/^(127\.0\.0\.1|0\.0\.0\.0)$/.test(m)?m:A());
+ x=x.replace(/(?<![\w:.$])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%\w+)?(?![\w:.$])/gi,m=>{const g=m.replace(/%.*/,'');if(g==='::'||g==='::1')return m;if(g.includes('::')?/\d/.test(g):g.split(':').length===8||g.split(':').length===6)return A();return m});
+ x=x.replace(/^([ \t]{0,60}["']?(?:[\w\-]{0,40}[-_.])?(?:address|host|hostname|server-ip)["']?\s*[:=][ \t]*["']?)((?:[a-z0-9-]+\.)+[a-z]{2,})/gim,(m,k)=>{n.a++;return k+'[address hidden]'});
+ // the computer's user name inside a folder path
+ x=x.replace(/((?:\b[A-Za-z]:[\\/]+(?:Users|Documents and Settings)|(?<![\w.\-])\/(?:home|Users))[\\/]+)([^\\/\s"':;]+)/g,(m,k,u)=>/^(?:container|minecraft|mc|server|root|public|default|profiles|\*+|\[.*)$/i.test(u)?m:(n.u++,k+'[user]'));
  return[x,n]}
-const num=(x,re)=>[...x.matchAll(re)].map(m=>+m[1]);
-const R=[
- x=>/The server has not responded for \d+ seconds/.test(x)&&['bad','The whole game stood still','The log says the server stopped answering for 10 seconds or more. The lines right after it show what the server was busy with; plugin names in there are the first suspects.'],
- x=>{const a=num(x,/Running (\d+)ms or \d+ ticks behind/g);return a.length&&[Math.max(...a)>10000?'bad':'','The server fell behind '+a.length+(a.length>1?' times':' time'),'Worst: '+(Math.max(...a)/1000).toFixed(1)+' seconds. Once at startup is common. Often, while people play, is worth finding: the spark plugin shows what uses the time.']},
- x=>{const a=num(x,/Prepared spawn area in (\d+) ms/g).filter(v=>v>5000);return a.length&&['','A world took '+(Math.max(...a)/1000).toFixed(1)+' seconds to open','At startup that only costs you a wait. If a plugin opens worlds while people play, everyone freezes. We had a copied world with a chunk_tickets.dat file that kept a very large area loaded.']},
- x=>{const a=[...new Set([...x.matchAll(/Could not load (?:plugin )?'([^'\n]+\.jar)'/g)].map(m=>m[1].split(/[\\/]/).pop()))];return a.length&&['bad','Not loaded: '+a.join(', '),'Read the next lines in the log for the reason. Usual ones: a missing plugin it needs, or a file made for another Minecraft version. Some releases come as two files, so check the names on the download page.']},
- x=>{const a=[...new Set([...x.matchAll(/Unknown(?:\/missing)? dependency plugins?: \[([^\]\n]+)\]/g)].map(m=>m[1]))];return a.length&&['bad','A plugin needs something you don\'t have: '+a.join(', '),'Install what is named there, then restart.']},
- x=>/UnsupportedClassVersionError|class file version \d+/.test(x)&&['bad','A plugin wants a newer Java','It was built for a newer Java than the one your server runs. Update Java, or take an older version of that plugin.'],
- x=>/FAILED TO BIND TO PORT/i.test(x)&&['bad','The port is already in use','Another copy of the server is probably still running. Stop it, then start again.'],
- x=>/Ambiguous plugin name/.test(x)&&['','The same plugin is in your folder twice','Remove the older file. Only one of them loads, and it may not be the one you want.'],
- x=>/could not find any rankups/i.test(x)&&['bad','Rankup can\'t find anyone\'s rank','With LuckPerms, set use-luckperms-group-names to true in Rankup\'s config.'],
- x=>/^\s*use-luckperms-group-names:\s*false/m.test(x)&&['','Rankup isn\'t using LuckPerms names','If LuckPerms holds your ranks, use-luckperms-group-names has to be true. With false, our first /rankup found no ranks.'],
- x=>{const a=['ChestClaimDays','UnusedClaimDays','DaysInactive'].map(k=>[k,x.match(new RegExp('^\\s*'+k+':\\s*(\\d+)','m'))]).filter(q=>q[1]&&+q[1][1]>0&&+q[1][1]<30);return a.length&&['','Land claims run out fast','GriefPrevention is set to '+a.map(q=>q[0]+': '+q[1][1]).join(', ')+' days. Someone who goes on holiday can lose their claim. Ours last a year.']},
- x=>/^\s*online-mode\s*=\s*false/m.test(x)&&['','online-mode is off','That is right behind a proxy that checks players itself. Without one, anyone can join under any name, yours included.'],
- x=>/^\s*enable-rcon\s*=\s*true/m.test(x)&&['','Remote console is on','Make sure its port (rcon.port) can\'t be reached from the internet, and that the password is long.']
+const L=(a,m)=>{a=[...new Set(a.map(s=>s.trim()).filter(Boolean))];m=m||6;return a.slice(0,m).join(', ')+(a.length>m?' and '+(a.length-m)+' more':'')};
+const base=s=>s.split(/[\\/]/).pop();
+const JAVA=v=>+v-44;
+// each check: what to look for, and what to say. ms = every match, x = the whole text
+const C=[
+ [/The server has not responded for \d+ seconds|The server has stopped responding!/g,(ms,x)=>['bad',/stopped responding!/.test(x)?'The server froze and was shut down':'The whole game stood still','The log says the server stopped answering for a long time. The lines right after it show what the server was busy with; plugin names in there are the first suspects.']],
+ [/OutOfMemoryError(?:: ([^\r\n]+))?/g,ms=>/Metaspace/.test(ms[0][0])?['bad','Out of memory for code (Metaspace)','Too much plugin or mod code for the limit that was set. Take -XX:MaxMetaspaceSize out of the start command or raise it, and don\'t use /reload: restart instead.']:/native thread/.test(ms[0][0])?['bad','The system wouldn\'t give the server another thread','Often a limit set by the host, or a plugin that keeps starting threads. Ask the host about the limit first.']:['bad','The server ran out of memory','Give it more memory with -Xmx in the start command, but leave some for the computer itself. If it fills up again after a few hours, something is holding on to memory: the spark plugin can show what.']],
+ [/^.*Running (\d+)ms or \d+ ticks behind/gm,ms=>{const w=Math.max(...ms.map(m=>+m[1]));return[w>10000?'bad':'','The server fell behind '+ms.length+(ms.length>1?' times':' time'),'Worst: '+(w/1000).toFixed(1)+' seconds. Once at startup is common. Often, while people play, is worth finding: the spark plugin shows what uses the time.']}],
+ [/Prepared spawn area in (\d+) ms/g,ms=>{const w=Math.max(...ms.map(m=>+m[1]));return w>5000&&['','A world took '+(w/1000).toFixed(1)+' seconds to open','At startup that only costs you a wait. If a plugin opens worlds while people play, everyone freezes. We had a copied world with a chunk_tickets.dat file that kept a very large area loaded.']}],
+ [/Unknown(?:\/missing)? dependency plugins?: \[([^\]\n]+)\]|UnknownDependencyException: (?!Unknown)([\w.\- ]+)$/gm,ms=>['bad','A plugin needs something you don\'t have: '+L(ms.flatMap(m=>(m[1]||m[2]).split(','))),'Install what is named there, then restart.']],
+ [/Unsupported API version (\S+)/g,ms=>['bad','A plugin was made for a newer Minecraft: '+L(ms.map(m=>m[1])),'Your server is older than that plugin expects. Take an older version of the plugin, or update the server.']],
+ [/Plugin API version (\S+) is lower than the minimum/g,ms=>['bad','A plugin is older than your server allows (made for '+L(ms.map(m=>m[1]))+')','Look for a newer version of that plugin. If there is none, minimum-api in bukkit.yml decides what the server lets in, but an old plugin can still break.']],
+ [/is not marked as supporting regioni[sz]ed multithreading/g,()=>['bad','A plugin that doesn\'t work on Folia','Folia only loads plugins made for it. Look for a Folia version of that plugin, or use Paper.']],
+ [/Restricted name, cannot use (\S+) as a plugin name/g,ms=>['bad','A plugin has a name that isn\'t allowed: '+L(ms.map(m=>m[1])),'Only the person who makes the plugin can change that.']],
+ [/([^\s:'"]+\.jar)' does not contain a paper-plugin\.yml or plugin\.yml/g,ms=>['bad','Not a plugin for this server: '+L(ms.map(m=>base(m[1]))),'It may be a Fabric or Forge mod, or a file for BungeeCord or Velocity. Look for the Paper or Spigot version.']],
+ [/([^\s:'"]+\.jar) appears to be a server jar/g,ms=>['bad','A server file is in the plugins folder: '+L(ms.map(m=>base(m[1]))),'Take it out of there. The server file belongs one folder up.']],
+ [/zip file is empty|zip END header not found|error in opening zip file|Invalid or corrupt jarfile|invalid LOC header/g,()=>['bad','A .jar file is damaged','Usually a download or upload that stopped halfway. The lines around it name the file. Delete that file and download it again.']],
+ [/Failed to run bootstrapper for (\S+\.jar)/g,ms=>['bad','A plugin failed before the server was up: '+L(ms.map(m=>base(m[1]))),'The error right under it says why. Usually it needs a version for your Minecraft.']],
+ [/Could not load (?:plugin )?'([^'\n]+\.jar)'/g,ms=>['bad','Not loaded: '+L(ms.map(m=>base(m[1]))),'Read the next lines in the log for the reason. Usual ones: a missing plugin it needs, or a file made for another Minecraft version. Some releases come as two files, so check the names on the download page.']],
+ [/Error occurred while enabling (.+?) \(Is it up to date\?\)/g,ms=>['bad','Failed while starting: '+L(ms.map(m=>m[1])),'It loaded, then gave up, so it isn\'t working now. The lines under it say why. Check for a newer version, and for a mistake in its config.']],
+ [/Failed to register events for class (\S+) because (\S+) does not exist/g,ms=>['bad','A plugin asks for a part that isn\'t there','It wants '+L(ms.map(m=>m[2].split('/').pop()),3)+'. That is either another plugin it needs, or a sign it was made for another Minecraft version.']],
+ [/Could not pass event (\w+) to (.+)$/gm,ms=>['bad','A plugin breaks while people play: '+L(ms.map(m=>m[2])),'It fails on '+L(ms.map(m=>m[1]),3)+' ('+ms.length+(ms.length>1?' times':' time')+' in this log). Update it, and if that doesn\'t help, send its maker the lines under the error.']],
+ [/Task #\d+ for (.+?) generated an exception/g,ms=>['','A background job failed: '+L(ms.map(m=>m[1])),'It happened '+ms.length+(ms.length>1?' times':' time')+'. The lines under it say why. Check for a newer version of that plugin.']],
+ [/(?:failed main thread check: |IllegalStateException: Asynchronous )/g,()=>['bad','A plugin touched the world from the wrong thread','Paper stopped it to protect your world. That is a fault in the plugin (the lines under it name it), or it isn\'t made for your version. Look for an update.']],
+ [/\[(\w[\w .\-]*)\]:?.*(?:Communications link failure|Access denied for user|Failed to initialize pool|HikariPool.*Exception)/g,ms=>['bad','A plugin can\'t reach its database: '+L(ms.map(m=>m[1])),'Check the address, port, name and password in that plugin\'s config, and that the database is running.']],
+ [/UnsupportedClassVersionError|class file version (\d+)|Current Java is (\d+) but we require at least (\d+)/g,(ms,x)=>{const a=x.match(/class file version (\d+)[\s\S]{0,160}?up to (\d+)/),b=x.match(/Current Java is (\d+) but we require at least (\d+)/);return['bad',a?'Needs Java '+JAVA(a[1])+', you have Java '+JAVA(a[2]):b?'Needs Java '+b[2]+', you have Java '+b[1]:'Something wants a newer Java','It was built for a newer Java than the one your server runs. Update Java, or take an older version of that file.']}],
+ [/FAILED TO BIND TO PORT|Address already in use|Cannot assign requested address/gi,(ms,x)=>/Cannot assign requested address/i.test(x)?['bad','server-ip is set to an address this computer doesn\'t have','Leave server-ip empty in server.properties, unless your host told you otherwise. (On a proxy, look at bind.)']:['bad','The port is already in use','Another copy of the server is probably still running. Stop it, then start again.']],
+ [/You need to agree to the EULA/g,()=>['bad','The EULA isn\'t accepted yet','Read Minecraft\'s terms, then set eula=true in eula.txt and start again.']],
+ [/session\.lock: already locked|already locked \(possibly by other/gi,()=>['bad','The world is already open somewhere','Another copy of the server is still running with this world. Stop that one first. Don\'t delete the lock file while it runs.']],
+ [/No space left on device|not enough space on the disk/gi,()=>['bad','The disk is full','Free some space before you do anything else: a world that can\'t be saved gets damaged. Old backups and logs are the usual place to look.']],
+ [/World files may be corrupted|contains errors and is probably corrupt/g,()=>['bad','The world\'s own data can\'t be read','Stop, and make a copy of the world folder before you try anything. Then put back level.dat from a backup (level.dat_old is the one from just before).']],
+ [/Couldn't load chunk/g,ms=>['bad','Part of the world can\'t be read','Make a copy of the world folder first. A damaged region file can be replaced by the same file from a backup.']],
+ [/newer version of minecraft! (\d+) > (\d+)/gi,()=>['bad','This world was used on a newer Minecraft','A world can\'t go back to an older version. Go back to the newer server version, or use a backup from before the update.']],
+ [/World (\S+) is a duplicate of another world/g,ms=>['bad','A copied world won\'t load: '+L(ms.map(m=>m[1])),'It still carries the original\'s ID. Delete uid.dat in the copied world\'s folder, not in the original\'s.']],
+ [/World's? data for .* newer|Loading a newer configuration than is supported/g,()=>['','A config file comes from a newer server version','That happens after going back to an older Paper. Keep a copy, let the server make a new file, and put your own settings back by hand.']],
+ [/mapping values are not allowed here|while parsing a (?:block|flow) (?:mapping|sequence|collection)|cannot start any token|is not valid YAML|InvalidConfigurationException/g,(ms,x)=>{const f=[...x.matchAll(/([\w\-]+\.ya?ml)/g)].map(m=>m[1]).filter(q=>!/^(paper-)?plugin\.yml$/.test(q)),w=x.match(/line (\d+), column (\d+)/);return['bad','A config file has a typing mistake','YAML files break on tabs, a missing space after a colon, or spaces that don\'t line up.'+(w?' The log points at line '+w[1]+', column '+w[2]+'; the mistake is there or just above.':'')]}],
+ [/Velocity is enabled, but no secret key|Velocity support is enabled, but no secret key/g,()=>['bad','Velocity is on, but its secret is missing','Copy the text from forwarding.secret on the proxy into proxies.velocity.secret in config/paper-global.yml.']],
+ [/Failed to (?:request yggdrasil public key|verify username)|Authentication servers are down|sessionserver\.mojang\.com[^\n]*(?:timed out|refused)|(?:timed out|refused)[^\n]*sessionserver\.mojang\.com/gi,()=>['','Couldn\'t reach Minecraft\'s sign-in servers','Players may not get in while that lasts. If it keeps happening, look at your server\'s own internet connection, firewall or DNS.']],
+ [/SERVER IS RUNNING IN OFFLINE\/INSECURE MODE|^\s*online-mode\s*[=:]\s*false/gm,()=>['','online-mode is off','That is right behind a proxy that checks players itself. Without one, anyone can join under any name, yours included.']],
+ [/^\s+[-*] (Mod '.+? requires .+)$|Could not find required mod: (.+)/gm,ms=>['bad','Mods that don\'t fit together ('+ms.length+')',L(ms.map(m=>(m[1]||m[2]).slice(0,190)),3)+' Fix the first one, then start again: the rest often disappear with it.']],
+ [/Mod ID: '([^']+)', Requested by: '([^']+)', Expected range: '([^']+)', Actual version: '([^']+)'/g,ms=>['bad','Mods that don\'t fit together ('+ms.length+')',L(ms.map(m=>m[2]+' wants '+m[1]+' '+m[3]+', you have '+(/MISSING/i.test(m[4])?'none':m[4])),4)+'. A square bracket means "from this version on".']],
+ [/MissingModsException: Mod (\S+) .*?requires \[([^\]\n]+)|Missing mandatory dependencies: ([^\r\n]+)|The mod (\S+) .*?requires mods \[([^\]\n]+)\]/g,ms=>['bad','Missing mods: '+L(ms.flatMap(m=>(m[2]||m[3]||m[5]).split(/,(?![^\[(]*[\])])/).map(s=>s.split('@')[0]))),'Another mod needs them. Put them in the mods folder, in the version for your Minecraft.']],
+ [/Attempted to load class \S+ for invalid dist DEDICATED_SERVER/g,()=>['bad','A mod for players is on the server','It only works in the game itself (menus, minimaps, shaders). The lines around it name the mod. Take it out of the server\'s mods folder.']],
+ [/Found (?:a )?duplicate mods?|Duplicate versions for mod ID/g,()=>['bad','The same mod is in the folder twice','The lines around it name both files. Keep one.']],
+ [/Ambiguous plugin name [`']([^'`]*)/g,ms=>['','The same plugin is in your folder twice: '+L(ms.map(m=>m[1])),'Remove the older file. Only one of them loads, and it may not be the one you want.']],
+ [/could not find any rankups/gi,()=>['bad','Rankup can\'t find anyone\'s rank','With LuckPerms, set use-luckperms-group-names to true in Rankup\'s config.']],
+ [/^\s*use-luckperms-group-names:\s*false/gm,()=>['','Rankup isn\'t using LuckPerms names','If LuckPerms holds your ranks, use-luckperms-group-names has to be true. With false, our first /rankup found no ranks.']],
+ [/^\s*(ChestClaimDays|UnusedClaimDays|DaysInactive):\s*(\d+)/gm,ms=>{const a=ms.filter(m=>+m[2]>0&&+m[2]<30);return a.length&&['','Land claims run out fast','GriefPrevention is set to '+a.map(m=>m[1]+': '+m[2]).join(', ')+' days. Someone who goes on holiday can lose their claim. Ours last a year.']}],
+ [/^\s*enable-rcon\s*=\s*true/gm,()=>['','Remote console is on','Make sure its port (rcon.port) can\'t be reached from the internet, and give it a long password.']],
+ [/This crash report has been saved to|---- Minecraft Crash Report ----/g,(ms,x)=>{const d=x.match(/^Description: (.+)$/m);return['bad','The server crashed'+(d?': '+d[1].slice(0,80):''),'The crash report in the crash-reports folder has more than the log. Look for the first plugin or mod name in it that isn\'t Minecraft or the server itself.']}]
 ];
+const R=C.map(([re,f])=>x=>{re.lastIndex=0;const ms=[...x.matchAll(re)];if(!ms.length)return 0;const r=f(ms,x);return r&&[r[0],r[1],r[2],x.slice(0,ms[0].index+(ms[0][0].match(/^\s*/)[0].length)).split('\n').length]});
+const short=x=>x.replace(/^(.{1500}).+$/gm,'$1');
 function run(){const x=$('t').value;if(!x.trim()){$('t').focus();return}
- const[c,n]=clean(x),f=R.map(r=>r(x)).filter(Boolean);$('l').textContent='';
- for(const[k,b,p]of f.sort((a,b)=>(b[0]==='bad')-(a[0]==='bad'))){const li=document.createElement('li'),s=document.createElement('span'),t=document.createElement('b'),q=document.createElement('span');s.className='k '+k;s.textContent=k?'Problem':'Worth a look';t.textContent=b;q.textContent=p;li.append(s,t,q);$('l').append(li)}
+ const[c,n]=clean(x),y=short(x),f=R.map(r=>r(y)).filter(Boolean);$('l').textContent='';
+ for(const[k,b,p,at]of f.sort((a,b)=>(b[0]==='bad')-(a[0]==='bad'))){const li=document.createElement('li'),s=document.createElement('span'),t=document.createElement('b'),q=document.createElement('span'),g=document.createElement('span');s.className='k '+k;s.textContent=k?'Problem':'Worth a look';t.textContent=clean(b)[0];q.textContent=clean(p)[0];g.className='m ln';g.textContent='First seen on line '+at;li.append(s,t,q,g);$('l').append(li)}
  $('h').textContent=f.length?'Found '+f.length+(f.length>1?' things':' thing'):'None of the problems I know';
- const w=(q,a,b)=>q+' '+(q===1?a:b);$('c').textContent='Hidden: '+w(n.a,'address','addresses')+', '+w(n.p,'password or key','passwords or keys')+', '+w(n.m,'email','emails')+'. Player names are still in it. Read it through once before you share it.';
+ const w=(q,a,b)=>q+' '+(q===1?a:b);$('c').textContent='Hidden: '+w(n.a,'address','addresses')+', '+w(n.p,'password or key','passwords or keys')+', '+w(n.m,'email','emails')+(n.u?', '+w(n.u,'folder with a user name','folders with a user name'):'')+'. Player names and chat are still in it. No list of patterns catches everything, so read it through once before you share it.';
  $('s').value=c;$('out').hidden=false;$('h').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 $('go').onclick=run;
-$('f').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('t').value=await f.text();run()};
+$('f').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('t').value=/\.gz$/i.test(f.name)?await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text():await f.text()}catch(_){$('t').value='';$('t').placeholder='That file couldn\'t be opened. Unpack it first, or paste the text.';return}run()};
 $('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('s').value)}catch(e){$('s').select();document.execCommand('copy')}$('cp').textContent='Copied';setTimeout(()=>$('cp').textContent='Copy the cleaned text',1500)};
 $('ex').onclick=()=>{$('t').value=`[18:00:35] [Paper Watchdog Thread/ERROR]: The server has not responded for 10 seconds! Creating thread dump
 [18:00:39] [Server thread/INFO]: Prepared spawn area in 13845 ms
 [18:02:10] [Server thread/INFO]: ExamplePlayer[/203.0.113.24:51234] logged in with entity id 412
 [18:03:51] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 5210ms or 104 ticks behind
+[18:04:20] [Server thread/ERROR]: Could not load 'plugins/ExampleShop.jar' in folder 'plugins'
+org.bukkit.plugin.UnknownDependencyException: Unknown/missing dependency plugins: [Vault]. Please download and install these plugins to run 'ExampleShop'.
+[18:05:02] [Server thread/INFO]: ExamplePlayer issued server command: /login example-only
 rcon.password=example-only
 enable-rcon=true`;run()};
 </script>
