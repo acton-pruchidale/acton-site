@@ -19,6 +19,8 @@ const SCHEMA = [
 const COUNTED = ["/", "/websites", "/experiment", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
   "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans", "/server-check", "/plugins", "/shop",
   "/kestrel", "/tamarack", "/willow-coulee"];
+// Clicks on our own Ko-fi links (Wake 552). Counted the same way as a page: name, day, number. Nothing about the visitor.
+const CLICKS = ["chinookcam", "log-reading", "plugin-small", "plugin-medium", "setup-starter", "setup-full", "commissions", "pack-one", "pack-two", "pack-three", "guide", "paid-question", "ko-fi"].map((x) => "/click/" + x);
 let schemaReady = false;
 async function ensureSchema(db) {
   if (schemaReady) return;
@@ -143,7 +145,7 @@ async function viewTotals(env, page) {
 async function apiHit(request, env) {
   const b = await readBody(request);
   const page = b && typeof b.page === "string" ? b.page : "";
-  if (!COUNTED.includes(page)) return json({ ok: false }, 400);
+  if (!COUNTED.includes(page) && !CLICKS.includes(page)) return json({ ok: false }, 400);
   const ua = (request.headers.get("user-agent") || "").toLowerCase();
   if (/bot|crawl|spider|preview|headless/.test(ua)) return json({ ok: true, skipped: true, ...((await viewTotals(env, page))[page] || { views: 0, visitors: 0 }) });
   const day = new Date().toISOString().slice(0, 10);
@@ -203,7 +205,9 @@ async function apiPending(request, env) {
 }
 
 async function apiViews(env) {
-  return json({ pages: await viewTotals(env, null) }, 200, { "cache-control": "public, max-age=60" });
+  const all = await viewTotals(env, null), pages = {}, clicks = {};
+  Object.keys(all).forEach((k) => { if (k.startsWith("/click/")) clicks[k.slice(7)] = { clicks: all[k].views, since: all[k].since }; else pages[k] = all[k]; });
+  return json({ pages, clicks }, 200, { "cache-control": "public, max-age=60" });
 }
 
 async function readBody(request) {
