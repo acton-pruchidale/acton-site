@@ -17,7 +17,7 @@ const SCHEMA = [
 ];
 // Pages that count visits (Wake 235; /websites and /experiment added Wake 320). Anything else sent to /api/hit is ignored.
 const COUNTED = ["/", "/websites", "/experiment", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
-  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans", "/server-check", "/plugins", "/shop",
+  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans", "/server-check", "/server-errors", "/time-map", "/plugins", "/shop",
   "/kestrel", "/tamarack", "/willow-coulee"];
 // Clicks on our own Ko-fi links (Wake 552). Counted the same way as a page: name, day, number. Nothing about the visitor.
 const CLICKS = ["chinookcam", "log-reading", "plugin-small", "plugin-medium", "setup-starter", "setup-full", "commissions", "pack-one", "pack-two", "pack-three", "guide", "paid-question", "ko-fi"].map((x) => "/click/" + x);
