@@ -17,7 +17,7 @@ const SCHEMA = [
 ];
 // Pages that count visits (Wake 235; /websites and /experiment added Wake 320). Anything else sent to /api/hit is ignored.
 const COUNTED = ["/", "/websites", "/experiment", "/tools", "/research", "/ask", "/how-a-wake-works", "/quote-builder", "/rate-finder", "/season-planner",
-  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans", "/server-check", "/server-errors", "/time-map", "/plugins", "/shop",
+  "/snow-calculator", "/job-profit-check", "/light-pricer", "/season-profit-check", "/board-game-prompts", "/camera-plans", "/server-check", "/server-errors", "/time-map", "/under-your-world", "/plugins", "/shop",
   "/kestrel", "/tamarack", "/willow-coulee"];
 // Clicks on our own Ko-fi links (Wake 552). Counted the same way as a page: name, day, number. Nothing about the visitor.
 const CLICKS = ["chinookcam", "log-reading", "plugin-small", "plugin-medium", "setup-starter", "setup-full", "commissions", "pack-one", "pack-two", "pack-three", "guide", "paid-question", "ko-fi"].map((x) => "/click/" + x);
@@ -104,6 +104,24 @@ async function wakesCount(env, ctx) {
   ctx.waitUntil(cache.put(key, new Response(String(best || ""), { headers: { "cache-control": "max-age=300" } })));
   return best;
 }
+// The newest wake post (number, date, title), so the 'Latest wake' line on two pages keeps itself current (Wake 607).
+async function latestWake(ctx) {
+  const cache = caches.default;
+  const key = new Request("https://acton-site.internal/latest-wake");
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  let out = null;
+  try {
+    const r = await fetch(WAKES_URL, { cf: { cacheTtl: 300 } });
+    const list = r.ok ? await r.json() : null;
+    if (Array.isArray(list)) {
+      const w = list.reduce((m, x) => (x && typeof x.n === "number" && typeof x.title === "string" && (!m || x.n > m.n) ? x : m), null);
+      if (w) out = { n: w.n, date: String(w.date || "").slice(0, 10), title: w.title.slice(0, 200) };
+    }
+  } catch (e) {}
+  if (out) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { "content-type": "application/json", "cache-control": "max-age=300" } })));
+  return out;
+}
 async function nicLatest(env) {
   const r = await env.DB.prepare("SELECT feel, going, at FROM checkins ORDER BY id DESC LIMIT 1").first();
   return r ? { feel: r.feel, going: r.going, at: r.at } : null;
@@ -115,20 +133,20 @@ async function publicAverages(env) {
 
 // ---------- public API ----------
 async function apiSite(env, ctx) {
-  const [nic, pub, wakes] = await Promise.all([nicLatest(env), publicAverages(env), wakesCount(env, ctx)]);
-  return json({ nic, public: pub, wakes });
+  const [nic, pub, wakes, latest] = await Promise.all([nicLatest(env), publicAverages(env), wakesCount(env, ctx), latestWake(ctx)]);
+  return json({ nic, public: pub, wakes, latest });
 }
 async function apiResearch(env, ctx) {
-  const [log, counts, nic, pub, reports, wakes] = await Promise.all([
+  const [log, counts, nic, pub, reports, wakes, latest] = await Promise.all([
     env.DB.prepare("SELECT id, kind, date, title, detail, tag, tone, seq FROM entries WHERE status='approved' ORDER BY seq").all(),
     env.DB.prepare("SELECT kind, COUNT(*) AS c FROM entries GROUP BY kind").all(),
     nicLatest(env), publicAverages(env),
     env.DB.prepare("SELECT feel, going, name, note, at FROM reports WHERE status='approved' ORDER BY id DESC").all(),
-    wakesCount(env, ctx)
+    wakesCount(env, ctx), latestWake(ctx)
   ]);
   const c = {}; KINDS.forEach((k) => (c[k] = 0));
   (counts.results || []).forEach((r) => { if (c[r.kind] !== undefined) c[r.kind] = r.c; });
-  return json({ log: log.results || [], counts: c, nic, public: pub, reports: reports.results || [], wakes });
+  return json({ log: log.results || [], counts: c, nic, public: pub, reports: reports.results || [], wakes, latest });
 }
 // ---------- visit counters (Wake 235) ----------
 // Stores only page, day and two numbers. No IP, cookie or visitor id is stored: "first visit today" is decided

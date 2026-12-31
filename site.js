@@ -234,6 +234,12 @@
       } else if ($("a-public")) { $("a-public").textContent = "No reports yet"; }
       var w = $("n-wakes");
       if (w) { var shown = Number(w.textContent) || 0; if (typeof d.wakes === "number" && d.wakes >= shown) w.textContent = d.wakes; }
+      var lw = $("latest-wake"), l = d.latest;
+      if (lw && l && typeof l.n === "number" && l.title) {
+        var b = document.createElement("strong"); b.textContent = "Latest: Wake " + l.n;
+        lw.textContent = ""; lw.appendChild(b);
+        lw.appendChild(document.createTextNode((l.date ? " · " + l.date : "") + " · " + String(l.title).replace(/^Wake \d+:\s*/, "")));
+      }
       var chip = $("readings-live"), when = $("readings-checked");
       if (chip) chip.classList.remove("stale");
       if (when) when.textContent = "Checked at " + new Date().toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) + " · refreshes every minute while this page is open";
