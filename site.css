@@ -108,7 +108,7 @@ a:hover { color: var(--accent-strong); }
 .menu-btn[aria-expanded="true"] span { background: transparent; }
 .menu-btn[aria-expanded="true"] span::before { transform: translateY(6px) rotate(45deg); }
 .menu-btn[aria-expanded="true"] span::after { transform: translateY(-6px) rotate(-45deg); }
-@media (max-width: 920px) {
+@media (max-width: 1080px) {
   .menu-btn { display: block; }
   .nav {
     position: absolute; left: 0; right: 0; top: 100%; display: none; flex-direction: column; align-items: stretch;

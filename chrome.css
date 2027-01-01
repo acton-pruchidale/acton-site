@@ -40,7 +40,7 @@ html { overflow-x: clip; }
 .ap-menu[aria-expanded="true"] span { background: transparent; }
 .ap-menu[aria-expanded="true"] span::before { transform: translateY(6px) rotate(45deg); }
 .ap-menu[aria-expanded="true"] span::after { transform: translateY(-6px) rotate(-45deg); }
-@media (max-width: 920px) {
+@media (max-width: 1080px) {
   .ap-top .ap-menu { display: block; }
   .ap-top .ap-nav { position: absolute; left: -1.25rem; right: -1.25rem; top: 100%; display: none; flex-direction: column; align-items: stretch; background: var(--ap-surface); border-bottom: 1px solid var(--ap-rule); padding: .5rem 1.25rem 1rem; box-shadow: 0 14px 34px rgba(16,32,38,.12); }
   .ap-top .ap-nav.open { display: flex; }
